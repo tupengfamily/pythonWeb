@@ -1,0 +1,55 @@
+/* ElementPlus fine-tuning — keeps component identity but aligns with our tokens. */
+
+.el-card {
+  border-radius: var(--radius-md);
+  border-color: var(--border-color);
+  background: var(--bg-card);
+}
+
+.el-button {
+  border-radius: var(--radius-sm);
+}
+
+.el-input__wrapper {
+  border-radius: var(--radius-sm);
+  background: var(--bg-primary);
+}
+
+.el-menu {
+  border-right: 0;
+  background: transparent;
+}
+
+.el-table {
+  --el-table-border-color: var(--border-color);
+  --el-table-header-bg-color: var(--bg-secondary);
+  --el-table-row-hover-bg-color: var(--bg-hover);
+}
+
+.el-dialog {
+  border-radius: var(--radius-lg);
+  background: var(--bg-primary);
+}
+
+.el-message-box {
+  border-radius: var(--radius-lg);
+  background: var(--bg-primary);
+}
+
+.el-tag {
+  border-radius: var(--radius-sm);
+}
+
+.el-skeleton__item {
+  background: var(--bg-secondary);
+}
+
+/* Sidebar nav active state is handled by Sidebar.vue scoped styles. */
+
+/* Page transitions */
+.fade-enter-active, .fade-leave-active {
+  transition: opacity 0.15s;
+}
+.fade-enter-from, .fade-leave-to {
+  opacity: 0;
+}

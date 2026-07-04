@@ -1,0 +1,45 @@
+[project]
+name = "personal-hub-backend"
+version = "0.1.0"
+description = "Personal Hub backend - FastAPI + APScheduler"
+requires-python = ">=3.11"
+dependencies = [
+    "fastapi>=0.115.0",
+    "uvicorn[standard]>=0.30.0",
+    "sqlalchemy[asyncio]>=2.0.30",
+    "aiomysql>=0.2.0",
+    "alembic>=1.13.0",
+    "pydantic>=2.7.0",
+    "pydantic-settings>=2.3.0",
+    "apscheduler>=3.10.4",
+    "httpx>=0.27.0",
+    "selectolax>=0.3.21",
+    "feedparser>=6.0.11",
+    "python-jose[cryptography]>=3.3.0",
+    "passlib[bcrypt]>=1.7.4",
+    # bcrypt 5.0 (2025) removed `__about__.__version__` and tightened input
+    # validation; passlib 1.7.4's detect_wrap_bug self-test crashes on it.
+    # Lock to the last 4.x release that passlib understands.
+    "bcrypt>=4.0,<5.0",
+    "python-multipart>=0.0.9",
+    "pyyaml>=6.0.1",
+    "python-dateutil>=2.9.0",
+    "markdown>=3.6",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.0",
+    "pytest-asyncio>=0.23",
+    "httpx[testing]",
+]
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+include = ["app*"]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"

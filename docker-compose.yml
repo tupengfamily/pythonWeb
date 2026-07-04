@@ -1,0 +1,92 @@
+# Personal Hub - Single-admin personal aggregation portal
+# Three services: frontend (nginx + Vue 3), backend (FastAPI + APScheduler), mysql 8.0
+#
+# ⚠️  IMPORTANT:
+#  - DO NOT scale backend. APScheduler runs in-process; multiple workers would
+#     double-fire fetch jobs.
+#  - DO NOT `docker compose down -v` unless you want to wipe MySQL data.
+#     Use `docker compose down` to keep the bind-mount data dir intact.
+#  - The first time you start, an admin password is printed to the backend
+#     logs and written to ./data/INITIAL_PASSWORD. Read it, then change it.
+
+services:
+  mysql:
+    image: mysql:8.0
+    container_name: personal-hub-mysql
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD}
+      MYSQL_DATABASE: ${MYSQL_DATABASE}
+      MYSQL_USER: ${MYSQL_USER}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD}
+      TZ: ${TIMEZONE}
+    volumes:
+      - ./data/mysql:/var/lib/mysql
+    command:
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_unicode_ci
+      - --default-time-zone=+08:00
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-uroot", "-p${MYSQL_ROOT_PASSWORD}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+    networks:
+      - hub-net
+
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: personal-hub-backend
+    restart: unless-stopped
+    depends_on:
+      mysql:
+        condition: service_healthy
+    environment:
+      APP_VERSION: ${APP_VERSION}
+      TIMEZONE: ${TIMEZONE}
+      LOG_LEVEL: ${LOG_LEVEL}
+      JWT_SECRET: ${JWT_SECRET}
+      JWT_ALGORITHM: ${JWT_ALGORITHM}
+      ACCESS_TOKEN_TTL_MINUTES: ${ACCESS_TOKEN_TTL_MINUTES}
+      REFRESH_TOKEN_TTL_DAYS: ${REFRESH_TOKEN_TTL_DAYS}
+      MYSQL_HOST: ${MYSQL_HOST}
+      MYSQL_PORT: ${MYSQL_PORT}
+      MYSQL_USER: ${MYSQL_USER}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD}
+      MYSQL_DATABASE: ${MYSQL_DATABASE}
+      BACKEND_HOST: ${BACKEND_HOST}
+      BACKEND_PORT: ${BACKEND_PORT}
+      ARTICLE_RETENTION_DAYS: ${ARTICLE_RETENTION_DAYS}
+      SCHEDULER_ENABLED: ${SCHEDULER_ENABLED}
+      AMAP_REST_KEY: ${AMAP_REST_KEY}
+      AMAP_WEB_JS_KEY: ${AMAP_WEB_JS_KEY}
+    volumes:
+      - ./plugins:/app/plugins:ro
+      - ./data:/app/data
+    ports:
+      - "${BACKEND_PORT}:8000"
+    networks:
+      - hub-net
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+      args:
+        VITE_API_BASE: /api/v1
+        VITE_AMAP_JS_KEY: ${VITE_AMAP_JS_KEY}
+    container_name: personal-hub-frontend
+    restart: unless-stopped
+    depends_on:
+      - backend
+    ports:
+      - "${FRONTEND_PORT}:80"
+    networks:
+      - hub-net
+
+networks:
+  hub-net:
+    driver: bridge

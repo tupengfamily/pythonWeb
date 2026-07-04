@@ -1,0 +1,177 @@
+/* ============================================
+   Base tokens — light theme is the default.
+   Other themes override via [data-theme="..."] selectors.
+   ============================================ */
+
+:root {
+  /* Brand */
+  --primary-color: #409EFF;
+  --el-color-primary: #409EFF;
+
+  /* ElementPlus primary shade ladder (light-3..9 + dark-2) */
+  --el-color-primary-light-3: #79bbff;
+  --el-color-primary-light-5: #a0cfff;
+  --el-color-primary-light-7: #c6e2ff;
+  --el-color-primary-light-8: #d9ecff;
+  --el-color-primary-light-9: #ecf5ff;
+  --el-color-primary-dark-2: #337ecc;
+
+  /* Surfaces */
+  --bg-primary: #ffffff;
+  --bg-secondary: #f5f7fa;
+  --bg-card: #ffffff;
+  --bg-hover: #f0f4f9;
+
+  /* Text */
+  --text-primary: #1f2937;
+  --text-secondary: #6b7280;
+  --text-muted: #9ca3af;
+
+  /* Borders */
+  --border-color: #e5e7eb;
+
+  /* Radius */
+  --radius-sm: 4px;
+  --radius-md: 8px;
+  --radius-lg: 12px;
+
+  /* Spacing */
+  --spacing-xs: 4px;
+  --spacing-sm: 8px;
+  --spacing-md: 16px;
+  --spacing-lg: 24px;
+  --spacing-xl: 32px;
+
+  /* Shadow */
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.05);
+  --shadow-md: 0 4px 12px rgba(0, 0, 0, 0.08);
+}
+
+/* ============================================
+   dark — modern dashboard
+   ============================================ */
+[data-theme="dark"] {
+  --primary-color: #60a5fa;
+  --el-color-primary: #60a5fa;
+  --el-color-primary-light-3: #93c5fd;
+  --el-color-primary-light-5: #bfdbfe;
+  --el-color-primary-light-7: #dbeafe;
+  --el-color-primary-light-8: #e0ebfb;
+  --el-color-primary-light-9: #eff6ff;
+  --el-color-primary-dark-2: #3b82f6;
+
+  --bg-primary: #18181b;
+  --bg-secondary: #27272a;
+  --bg-card: #1f1f23;
+  --bg-hover: #2f2f33;
+
+  --text-primary: #f4f4f5;
+  --text-secondary: #a1a1aa;
+  --text-muted: #71717a;
+
+  --border-color: #3f3f46;
+
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.4);
+  --shadow-md: 0 4px 12px rgba(0, 0, 0, 0.5);
+}
+
+/* ============================================
+   light-min — minimalist, white + tight radius
+   ============================================ */
+[data-theme="light-min"] {
+  --primary-color: #18181b;
+  --el-color-primary: #18181b;
+  --el-color-primary-light-3: #3f3f46;
+  --el-color-primary-light-5: #52525b;
+  --el-color-primary-light-7: #71717a;
+  --el-color-primary-light-8: #a1a1aa;
+  --el-color-primary-light-9: #d4d4d8;
+  --el-color-primary-dark-2: #09090b;
+
+  --bg-primary: #ffffff;
+  --bg-secondary: #fafafa;
+  --bg-card: #ffffff;
+  --bg-hover: #f4f4f5;
+
+  --text-primary: #18181b;
+  --text-secondary: #52525b;
+  --text-muted: #a1a1aa;
+
+  --border-color: #f4f4f5;
+
+  --radius-sm: 2px;
+  --radius-md: 4px;
+  --radius-lg: 6px;
+
+  --spacing-md: 20px;
+  --spacing-lg: 32px;
+
+  --shadow-sm: none;
+  --shadow-md: 0 1px 2px rgba(0, 0, 0, 0.04);
+}
+
+/* ============================================
+   dark-min — minimalist dark
+   ============================================ */
+[data-theme="dark-min"] {
+  --primary-color: #fafafa;
+  --el-color-primary: #fafafa;
+  --el-color-primary-light-3: #d4d4d8;
+  --el-color-primary-light-5: #a1a1aa;
+  --el-color-primary-light-7: #71717a;
+  --el-color-primary-light-8: #52525b;
+  --el-color-primary-light-9: #3f3f46;
+  --el-color-primary-dark-2: #ffffff;
+
+  --bg-primary: #0a0a0a;
+  --bg-secondary: #171717;
+  --bg-card: #0f0f10;
+  --bg-hover: #262626;
+
+  --text-primary: #fafafa;
+  --text-secondary: #a1a1aa;
+  --text-muted: #52525b;
+
+  --border-color: #262626;
+
+  --radius-sm: 2px;
+  --radius-md: 4px;
+  --radius-lg: 6px;
+
+  --shadow-sm: none;
+  --shadow-md: 0 1px 2px rgba(0, 0, 0, 0.4);
+}
+
+/* ============================================
+   blue-pro — light blue, compact
+   ============================================ */
+[data-theme="blue-pro"] {
+  --primary-color: #1e40af;
+  --el-color-primary: #1e40af;
+  --el-color-primary-light-3: #3b82f6;
+  --el-color-primary-light-5: #60a5fa;
+  --el-color-primary-light-7: #93c5fd;
+  --el-color-primary-light-8: #bfdbfe;
+  --el-color-primary-light-9: #dbeafe;
+  --el-color-primary-dark-2: #1e3a8a;
+
+  --bg-primary: #ffffff;
+  --bg-secondary: #f0f5ff;
+  --bg-card: #ffffff;
+  --bg-hover: #e0ebfb;
+
+  --text-primary: #0f172a;
+  --text-secondary: #475569;
+  --text-muted: #94a3b8;
+
+  --border-color: #dbeafe;
+
+  --radius-sm: 3px;
+  --radius-md: 6px;
+  --radius-lg: 10px;
+
+  --spacing-xs: 3px;
+  --spacing-sm: 6px;
+  --spacing-md: 12px;
+  --spacing-lg: 20px;
+}

@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>工作台 · Personal Hub</title>
+    <!-- Inline SVG favicon so the browser tab matches the sidebar logo
+         without depending on a separate asset or a build step. The SVG
+         is identical to the one rendered by Sidebar.vue. -->
+    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><defs><linearGradient id='g' x1='0' y1='0' x2='1' y2='1'><stop offset='0%25' stop-color='%236366f1'/><stop offset='100%25' stop-color='%2306b6d4'/></linearGradient></defs><rect x='3' y='3' width='13' height='13' rx='3' fill='url(%23g)'/><rect x='8' y='8' width='13' height='13' rx='3' fill='url(%23g)' opacity='0.55'/><circle cx='17.5' cy='6.5' r='2' fill='%23fde68a'/></svg>" />
+    <!-- Inline theme bootstrap: read from localStorage and inject CSS variables
+         before main bundle to avoid flash-of-wrong-theme -->
+    <script>
+      (function () {
+        try {
+          var t = localStorage.getItem('personal-hub:theme') || 'light';
+          var p = localStorage.getItem('personal-hub:primary') || '';
+          var html = document.documentElement;
+          html.setAttribute('data-theme', t);
+          var s = '';
+          if (p) {
+            // We don't have deriver yet at boot; just set primary hex; deriver
+            // runs after main bundle loads.
+            s = ':root{--primary-color:' + p + ';--el-color-primary:' + p + ';}';
+          }
+          var style = document.createElement('style');
+          style.id = 'theme-bootstrap';
+          style.textContent = s;
+          document.head.appendChild(style);
+        } catch (e) {}
+      })();
+    </script>
+    <style>
+      html, body, #app { height: 100%; margin: 0; }
+      body {
+        background: var(--bg-primary, #ffffff);
+        color: var(--text-primary, #1f2937);
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC",
+          "Hiragino Sans GB", "Microsoft YaHei", Arial, sans-serif;
+      }
+      #app-loading {
+        display: flex; align-items: center; justify-content: center;
+        height: 100%; font-size: 14px; opacity: 0.6;
+      }
+    </style>
+    <!-- AMap (高德) JS SDK — loaded eagerly for the explore-around page.
+         The Key is injected at build time via VITE_AMAP_JS_KEY. -->
+    <script src="https://webapi.amap.com/maps?v=2.0&key=__VITE_AMAP_JS_KEY__&plugin=AMap.Geocoder,AMap.ToolBar,AMap.Scale,AMap.MoveAnimation"></script>
+  </head>
+  <body>
+    <div id="app">
+      <div id="app-loading">Loading Personal Hub...</div>
+    </div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
