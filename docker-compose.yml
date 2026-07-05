@@ -70,6 +70,14 @@ services:
       - "${BACKEND_PORT}:8000"
     networks:
       - hub-net
+    # hot-news-spotlight: chromium is launched lazily only on the
+    # fallback path, but the peak RSS is ~+300MB while a fetch is
+    # running. 1G headroom keeps the container from being OOM-killed
+    # under the unusual case of multiple simultaneous fallbacks.
+    deploy:
+      resources:
+        limits:
+          memory: 1G
 
   frontend:
     build:

@@ -69,6 +69,7 @@ import ListRenderer from '@/components/Renderer/ListRenderer.vue'
 import CoverList from '@/components/Renderer/CoverList.vue'
 import NavWall from '@/components/Renderer/NavWall.vue'
 import MapList from '@/components/Renderer/MapList.vue'
+import SpotlightWall from '@/components/Renderer/SpotlightWall.vue'
 
 const props = defineProps<{ id: string }>()
 
@@ -88,6 +89,7 @@ const renderer = computed(() => {
     case 'cover-list': return CoverList
     case 'nav-wall': return NavWall
     case 'map-list': return MapList
+    case 'spotlight-wall': return SpotlightWall
     case 'card-grid':
     default: return CardGrid
   }

@@ -21,16 +21,16 @@ BUILTIN_PLUGINS: dict[str, dict[str, Any]] = {
         "id": "hot-news",
         "name": "热点新闻",
         "icon": "📰",
-        "description": "实时聚合各大平台热门新闻(百度/微博/36kr/虎嗅/微信)",
-        "layout": "card-grid",
+        "description": "实时聚合各大平台热门新闻(百度/微博/36kr/虎嗅/微信),突出热点展示 + 摘要预览",
+        "layout": "spotlight-wall",
         "columns": [
             {"key": "rank", "label": "排名", "width": "10%"},
             {"key": "title", "label": "标题", "width": "55%", "link_to_url": True},
             {"key": "heat", "label": "热度", "formatter": "number-format"},
             {"key": "source_label", "label": "来源"},
         ],
-        "refresh": {"manual": True, "auto": {"enabled": True, "interval": 1800}},
-        "version": "1.0.0",
+        "refresh": {"manual": True, "auto": {"enabled": True, "interval": 3600}},
+        "version": "1.1.0",
         "sort_order": 1,
         "sources": [
             {
@@ -38,14 +38,16 @@ BUILTIN_PLUGINS: dict[str, dict[str, Any]] = {
                 "name": "百度热搜",
                 "type": "html",
                 "enabled": True,
-                "refresh_interval_seconds": 1800,
+                "refresh_interval_seconds": 3600,
                 "config": {
                     "url": "https://top.baidu.com/board?tab=realtime",
                     "item_selector": "div[class^=\"content_\"]",
                     "fields": {
                         "title": "div.c-single-text-ellipsis::text",
                         "url": "a[class^=\"title_\"]::attr(href)"
-                    }
+                    },
+                    # 百度热搜列表页每条带一段描述文字,这里抓来当摘要
+                    "summary_selector": "div[class^=\"desc_\"]::text"
                 },
             },
             {
@@ -53,7 +55,7 @@ BUILTIN_PLUGINS: dict[str, dict[str, Any]] = {
                 "name": "微博热搜",
                 "type": "html",
                 "enabled": True,
-                "refresh_interval_seconds": 1800,
+                "refresh_interval_seconds": 3600,
                 "config": {
                     "url": "https://s.weibo.com/top/summary",
                     "headers": {
@@ -65,6 +67,7 @@ BUILTIN_PLUGINS: dict[str, dict[str, Any]] = {
                         "title": "::text",
                         "url": "::attr(href)"
                     }
+                    # 微博热搜列表页没有摘要文本,留空,UI 显示"暂无摘要"
                 },
             },
             {
@@ -72,7 +75,7 @@ BUILTIN_PLUGINS: dict[str, dict[str, Any]] = {
                 "name": "36氪热榜",
                 "type": "html",
                 "enabled": True,
-                "refresh_interval_seconds": 1800,
+                "refresh_interval_seconds": 3600,
                 "config": {
                     "url": "https://www.36kr.com/hot-list/catalog",
                     "headers": {
@@ -82,7 +85,9 @@ BUILTIN_PLUGINS: dict[str, dict[str, Any]] = {
                     "fields": {
                         "title": "::text",
                         "url": "::attr(href)"
-                    }
+                    },
+                    # 36kr 卡片常带简介;若 selector 未命中,保持 null 不阻塞
+                    "summary_selector": ".article-item-description, .hot-list-item-desc"
                 },
             },
             {
@@ -90,7 +95,7 @@ BUILTIN_PLUGINS: dict[str, dict[str, Any]] = {
                 "name": "虎嗅热文",
                 "type": "html",
                 "enabled": True,
-                "refresh_interval_seconds": 1800,
+                "refresh_interval_seconds": 3600,
                 "config": {
                     "url": "https://www.huxiu.com/",
                     "headers": {
@@ -101,6 +106,7 @@ BUILTIN_PLUGINS: dict[str, dict[str, Any]] = {
                         "title": "::text",
                         "url": "::attr(href)"
                     }
+                    # 虎嗅首页卡片有时带摘要;未命中也不影响主流程
                 },
             },
         ],

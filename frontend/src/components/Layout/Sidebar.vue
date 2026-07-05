@@ -43,6 +43,10 @@
         <el-icon><HomeFilled /></el-icon>
         <template #title>首页</template>
       </el-menu-item>
+      <el-menu-item index="/todos">
+        <el-icon><List /></el-icon>
+        <template #title>待办</template>
+      </el-menu-item>
 
       <!-- Content plugins promoted to top-level menu items.
            The `explore-around` plugin has its own dedicated view/route
@@ -133,21 +137,17 @@
         </el-menu-item>
       </el-sub-menu>
 
-      <el-menu-item index="/settings">
-        <el-icon><Setting /></el-icon>
-        <template #title>设置</template>
-      </el-menu-item>
       <el-menu-item index="/explore-around">
         <el-icon><Location /></el-icon>
         <template #title>周边</template>
       </el-menu-item>
-      <el-menu-item index="/todos">
-        <el-icon><List /></el-icon>
-        <template #title>待办</template>
-      </el-menu-item>
       <el-menu-item index="/backup">
         <el-icon><Folder /></el-icon>
         <template #title>备份</template>
+      </el-menu-item>
+      <el-menu-item index="/settings">
+        <el-icon><Setting /></el-icon>
+        <template #title>设置</template>
       </el-menu-item>
     </el-menu>
 

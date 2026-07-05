@@ -235,6 +235,18 @@ async function load() {
   try {
     const { data } = await api.listSites()
     sites.value = data
+    // Retro-fill icons for already-favorited sites that lack one.
+    // One at a time with a 400 ms gap so we don't hammer upstream.
+    const need = data.filter((s) => s.is_favorited && !s.icon)
+    if (need.length > 0) {
+      let i = 0
+      const tick = () => {
+        if (i >= need.length) return
+        const target = need[i++]
+        void refreshIconFor(target.id).finally(() => setTimeout(tick, 400))
+      }
+      setTimeout(tick, 200)
+    }
   } catch (e: any) {
     ElMessage.error(e?.response?.data?.detail || '加载失败')
   } finally {
@@ -276,8 +288,28 @@ async function toggleFavorite(site: Site) {
     const i = sites.value.findIndex((s) => s.id === site.id)
     if (i >= 0) sites.value[i] = data
     ElMessage.success(data.is_favorited ? `已喜欢「${data.name}」` : `已取消喜欢`)
+    // Auto-fetch the favicon if the site has no icon yet — typical for
+    // sites the user added manually with a custom name and no icon.
+    if (data.is_favorited && !data.icon) {
+      void refreshIconFor(data.id)
+    }
   } catch (e: any) {
     ElMessage.error(e?.response?.data?.detail || '操作失败')
+  }
+}
+
+/**
+ * Server-side favicon download + persist. Updates the row in-place
+ * when done so the sidebar / list refresh without a full reload.
+ * Best-effort — failures are silent (toast only).
+ */
+async function refreshIconFor(id: number) {
+  try {
+    const { data } = await api.refreshSiteIcon(id)
+    const i = sites.value.findIndex((s) => s.id === id)
+    if (i >= 0) sites.value[i] = { ...sites.value[i], icon: data.icon }
+  } catch (e: any) {
+    ElMessage.warning('图标抓取失败:' + (e?.response?.data?.detail || e?.message || '未知错误'))
   }
 }
 

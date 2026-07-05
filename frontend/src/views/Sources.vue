@@ -43,6 +43,23 @@
           <el-switch v-model="row.enabled" @change="toggleEnabled(row)" />
         </template>
       </el-table-column>
+      <el-table-column label="失败兜底" width="100">
+        <template #default="{ row }">
+          <el-tooltip
+            v-if="row.type === 'html' || row.type === 'api'"
+            content="连续失败 2 次后自动用 playwright 抓取"
+            placement="top"
+          >
+            <el-tag
+              :type="row.fallback_enabled === false ? 'info' : 'warning'"
+              size="small"
+            >
+              {{ row.fallback_enabled === false ? '关闭' : '开启' }}
+            </el-tag>
+          </el-tooltip>
+          <span v-else style="color: var(--text-muted)">—</span>
+        </template>
+      </el-table-column>
       <el-table-column label="操作" width="220">
         <template #default="{ row }">
           <el-button size="small" link @click="triggerRefresh(row)" :loading="row.refreshing">
@@ -86,6 +103,16 @@
         <el-form-item label="启用">
           <el-switch v-model="form.enabled" />
         </el-form-item>
+        <el-form-item v-if="form.type === 'html' || form.type === 'api'" label="失败兜底">
+          <el-switch
+            v-model="form.fallback_enabled"
+            active-text="自动降级到 playwright"
+            inactive-text="关闭"
+          />
+          <span style="margin-left: 8px; color: var(--text-secondary); font-size: 12px;">
+            连续失败 2 次后自动切换(需要后端安装 playwright)
+          </span>
+        </el-form-item>
         <el-form-item label="Config (JSON)">
           <el-input v-model="configText" type="textarea" :rows="8" placeholder='{"url": "https://..."}' />
         </el-form-item>
@@ -116,6 +143,7 @@ const form = ref({
   plugin_id: '', key: '', name: '', type: 'rss',
   config: {} as Record<string, any>,
   enabled: false, refresh_interval_seconds: 0,
+  fallback_enabled: true,
 })
 
 async function load() {
@@ -138,6 +166,7 @@ function openCreate() {
     plugin_id: plugins.value[0]?.id || '',
     key: '', name: '', type: 'rss',
     config: {}, enabled: false, refresh_interval_seconds: 0,
+    fallback_enabled: true,
   }
   configText.value = '{}'
   dialogVisible.value = true
@@ -153,6 +182,7 @@ function openEdit(s: Source) {
     config: s.config || {},
     enabled: s.enabled,
     refresh_interval_seconds: s.refresh_interval_seconds,
+    fallback_enabled: s.fallback_enabled !== false,
   }
   configText.value = JSON.stringify(s.config || {}, null, 2)
   dialogVisible.value = true

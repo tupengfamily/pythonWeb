@@ -42,6 +42,63 @@ def _resolve_json_path(obj: Any, path: str) -> Any:
     return cur
 
 
+# Summary truncation policy (hot-news-spotlight spec):
+#   - 120 UTF-8 *characters*, not bytes
+#   - trailing ellipsis "…" when truncated
+#   - None / empty stay None
+SUMMARY_MAX_CHARS = 120
+
+
+def _truncate_summary(value: Any) -> str | None:
+    """Normalize and truncate summary text to SUMMARY_MAX_CHARS characters.
+
+    Returns None for falsy or non-string input; returns the trimmed text
+    otherwise. If the trimmed length exceeds SUMMARY_MAX_CHARS, appends
+    a trailing "…" (still respecting the char budget).
+    """
+    if not value or not isinstance(value, str):
+        return None
+    text = value.strip()
+    if not text:
+        return None
+    if len(text) <= SUMMARY_MAX_CHARS:
+        return text
+    # Keep budget for the ellipsis itself.
+    return text[: SUMMARY_MAX_CHARS - 1].rstrip() + "…"
+
+
+def _extract_summary(node: Any, selector: str | None) -> str | None:
+    """Apply `summary_selector` against a list-item node and return its text.
+
+    Mirrors the field-selector DSL used elsewhere:
+      - `selector::text`        → take the stripped text content
+      - `selector::attr(name)`  → take the value of attribute `name`
+      - `selector`              → take text() of the first match
+
+    No selector means no summary. An unmatched or empty selector returns
+    None — callers should treat that as "summary unavailable", not as an
+    error (per spec: selector 命中空文本 → summary 为 null).
+    """
+    if not selector:
+        return None
+    text_val: str | None = None
+    if "::attr(" in selector:
+        sel, attr = selector.split("::attr(", 1)
+        attr = attr.rstrip(")")
+        found = node.css_first(sel.strip())
+        text_val = found.attributes.get(attr) if found else None
+    elif "::text" in selector:
+        sel = selector.replace("::text", "").strip()
+        found = node.css_first(sel)
+        text_val = found.text(strip=True) if found else None
+    else:
+        found = node.css_first(selector)
+        text_val = found.text(strip=True) if found else None
+    if not text_val or not isinstance(text_val, str):
+        return None
+    return text_val or None
+
+
 class HTMLFetcher(Fetcher):
     type_name = "html"
 
@@ -70,35 +127,38 @@ class HTMLFetcher(Fetcher):
             resp.raise_for_status()
             html = resp.text
 
-        tree = HTMLParser(html)
-        nodes = tree.css(item_selector)
-        items: list[ArticleItem] = []
+            tree = HTMLParser(html)
+            nodes = tree.css(item_selector)
+            items: list[ArticleItem] = []
 
-        # === Pagination support ===
-        # If `pagination.max_pages > 1` is configured, fetch subsequent
-        # pages by appending `?start=25&start=50&...` and merging the
-        # matches. This lets us scrape paginated lists (e.g. 豆瓣 top250
-        # is 25 per page × 10 pages) without rewriting the fetcher.
-        pagination = config.get("pagination") or {}
-        if pagination.get("max_pages", 1) > 1 and nodes:
-            base_url = url
-            param = pagination.get("param", "start")
-            step = int(pagination.get("step", 25))
-            max_pages = int(pagination.get("max_pages", 1))
-            extra_nodes = []
-            for page_idx in range(1, max_pages):
-                sep = "&" if ("?" in base_url) else "?"
-                page_url = f"{base_url}{sep}{param}={page_idx * step}"
-                try:
-                    page_resp = await client.get(page_url, headers=headers)
-                    page_resp.raise_for_status()
-                    page_tree = HTMLParser(page_resp.text)
-                    extra_nodes.extend(page_tree.css(item_selector))
-                except httpx.HTTPError as e:
-                    logger.warning("Pagination page %d failed: %s", page_idx, e)
-                    break
-            # Prepend extras so rank order matches page order
-            nodes = extra_nodes + nodes
+            # === Pagination support ===
+            # If `pagination.max_pages > 1` is configured, fetch subsequent
+            # pages by appending `?start=25&start=50&...` and merging the
+            # matches. This lets us scrape paginated lists (e.g. 豆瓣 top250
+            # is 25 per page × 10 pages) without rewriting the fetcher.
+            # We keep the pagination requests inside the same async with
+            # block so we share the client's connection pool — and don't
+            # trip the "client closed" runtime error when paging fires.
+            pagination = config.get("pagination") or {}
+            if pagination.get("max_pages", 1) > 1 and nodes:
+                base_url = url
+                param = pagination.get("param", "start")
+                step = int(pagination.get("step", 25))
+                max_pages = int(pagination.get("max_pages", 1))
+                extra_nodes = []
+                for page_idx in range(1, max_pages):
+                    sep = "&" if ("?" in base_url) else "?"
+                    page_url = f"{base_url}{sep}{param}={page_idx * step}"
+                    try:
+                        page_resp = await client.get(page_url, headers=headers)
+                        page_resp.raise_for_status()
+                        page_tree = HTMLParser(page_resp.text)
+                        extra_nodes.extend(page_tree.css(item_selector))
+                    except httpx.HTTPError as e:
+                        logger.warning("Pagination page %d failed: %s", page_idx, e)
+                        break
+                # Prepend extras so rank order matches page order
+                nodes = extra_nodes + nodes
 
         # === Textarea-as-JSON mode ===
         # 网易云 injects 200 songs as JSON in a <textarea> with id
@@ -158,7 +218,7 @@ class HTMLFetcher(Fetcher):
                     title=str(title),
                     url=str(link),
                     cover=record.get("cover") or record.get("image"),
-                    summary=record.get("summary"),
+                    summary=_truncate_summary(_extract_summary(node, config.get("summary_selector"))),
                     heat=heat,
                     rank=i + 1,
                     author=record.get("author"),
@@ -202,7 +262,7 @@ class HTMLFetcher(Fetcher):
                     title=str(title),
                     url=url,
                     cover=row.get("cover"),
-                    summary=row.get("summary"),
+                    summary=_truncate_summary(row.get("summary")),
                     heat=0,
                     rank=i + 1,
                     author=row.get("author"),

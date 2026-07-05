@@ -6,6 +6,8 @@ from urllib.parse import urljoin, urlparse
 
 import httpx
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from fastapi.responses import Response
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.db import get_db
@@ -151,9 +153,9 @@ _SANDBOX_HEADERS = {
 @router.get("/{site_id}/embed-html")
 async def embed_html(
     site_id: int,
-    user: CurrentUser,
     db: Annotated[AsyncSession, Depends(get_db)],
     request: Request,
+    token: str | None = Query(None, description="JWT for iframe auth fallback"),
 ):
     """Proxy a remote site's HTML for sandboxed in-app embedding.
 
@@ -163,9 +165,18 @@ async def embed_html(
     client. NOTE: this is a *best-effort* proxy — links inside the
     iframe still resolve to the original site, and JS may break under
     different origin policies. Use it for read-only references.
+
+    Auth note: the frontend loads this URL as an <iframe src="...">
+    (not via axios), so the browser cannot attach the Authorization
+    header. We accept the JWT via `?token=...` as an alternative for
+    this endpoint only — the regular API still requires the header.
     """
-    from sqlalchemy import select
-    from fastapi.responses import Response
+    # Resolve the user from either the Bearer header OR the ?token=
+    # query string. We do this inline (rather than using CurrentUser)
+    # because FastAPI's request-header read happens before the dep.
+    from app.core.deps import _resolve_user_from_token  # local import avoids cycles
+    user = await _resolve_user_from_token(request, token, db)
+
     res = await db.execute(
         select(Site).where(Site.id == site_id, Site.deleted_at.is_(None))
     )
@@ -286,3 +297,124 @@ async def fetch_meta(
         out["icon"] = f"{parsed.scheme}://{parsed.netloc}/favicon.ico"
 
     return out
+
+
+# Cap the favicon payload we'll store inline as a data URL. 256 KB is
+# generous — real favicons are 1-30 KB; anything bigger is probably
+# misidentified (the upstream returned an HTML error page or a hero
+# image via an aggressive <link rel="icon">).
+_MAX_FAVICON_BYTES = 256 * 1024
+
+
+async def _download_favicon_bytes(icon_url: str) -> tuple[bytes, str] | None:
+    """Fetch a favicon URL and return (bytes, content_type).
+
+    Returns None on any network/HTTP failure. Cap is enforced so a
+    misbehaving upstream can't OOM us.
+    """
+    try:
+        async with httpx.AsyncClient(
+            timeout=8,
+            follow_redirects=True,
+            headers={
+                "User-Agent": (
+                    "Mozilla/5.0 (compatible; PersonalHub/0.1; +https://localhost)"
+                ),
+                "Accept": "image/*,*/*;q=0.8",
+            },
+        ) as client:
+            r = await client.get(icon_url)
+            r.raise_for_status()
+            body = r.content
+            if len(body) > _MAX_FAVICON_BYTES:
+                return None
+            ct = r.headers.get("content-type", "image/png").split(";")[0].strip().lower()
+            # Normalize a few common cases — if upstream lied about the
+            # content-type, fall back to a guess from the URL.
+            if not ct.startswith("image/"):
+                if icon_url.lower().endswith(".ico"):
+                    ct = "image/x-icon"
+                elif icon_url.lower().endswith(".svg"):
+                    ct = "image/svg+xml"
+                else:
+                    ct = "image/png"
+            return body, ct
+    except (httpx.HTTPError, ValueError):
+        return None
+
+
+@router.post("/{site_id}/refresh-icon")
+async def refresh_icon(
+    site_id: int,
+    user: CurrentUser,
+    db: Annotated[AsyncSession, Depends(get_db)],
+):
+    """Fetch and persist the favicon for a site.
+
+    Used when the user favorites a site that has no icon yet, or when
+    the previous icon URL broke (404). Server-side download avoids
+    CORS / referer checks that often block browsers from fetching
+    third-party favicons directly.
+
+    Stores the icon as a base64 data URL on `site.icon` so it survives
+    even if the upstream changes or disappears.
+    """
+    from app.core.db import AsyncSessionLocal
+
+    # Read+write outside the request session so the row's icon is
+    # persisted independently of the response payload.
+    async with AsyncSessionLocal() as session:
+        res = await session.execute(
+            select(Site).where(Site.id == site_id, Site.deleted_at.is_(None))
+        )
+        site = res.scalar_one_or_none()
+        if site is None:
+            raise HTTPException(404, f"site {site_id} not found")
+
+        parsed = urlparse(site.url)
+        if not parsed.scheme or not parsed.netloc:
+            raise HTTPException(400, "site URL is invalid")
+
+        # Step 1: try the HTML <link rel="icon"> first; fall back to
+        # /favicon.ico if we can't get the HTML.
+        icon_url: str | None = None
+        try:
+            async with httpx.AsyncClient(
+                timeout=8,
+                follow_redirects=True,
+                headers={
+                    "User-Agent": (
+                        "Mozilla/5.0 (compatible; PersonalHub/0.1; +https://localhost)"
+                    ),
+                    "Accept": "text/html,application/xhtml+xml",
+                },
+            ) as client:
+                r = await client.get(site.url)
+                r.raise_for_status()
+                # Cap at 200 KB — same as fetch-meta.
+                text = r.text[:200_000]
+                icon_url = await _resolve_favicon_url(text, str(r.url))
+        except httpx.HTTPError:
+            icon_url = f"{parsed.scheme}://{parsed.netloc}/favicon.ico"
+
+        if not icon_url:
+            raise HTTPException(502, "could not resolve favicon URL")
+
+        # Step 2: download the icon bytes.
+        downloaded = await _download_favicon_bytes(icon_url)
+        if downloaded is None:
+            raise HTTPException(502, "favicon download failed (size cap or network)")
+        body, content_type = downloaded
+
+        # Step 3: encode as a data URL and persist.
+        import base64
+        b64 = base64.b64encode(body).decode("ascii")
+        site.icon = f"data:{content_type};base64,{b64}"
+        await session.commit()
+        await session.refresh(site)
+        return {
+            "id": site.id,
+            "icon": site.icon,
+            "bytes": len(body),
+            "content_type": content_type,
+        }

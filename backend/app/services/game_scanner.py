@@ -42,16 +42,38 @@ async def scan_and_register_games() -> None:
             logger.warning("Failed to read manifest %s: %s", GAME_MANIFEST_PATH, e)
 
     if not candidates:
-        # Seed the built-in 2048
-        candidates.append(
-            {
-                "id": "2048",
-                "name": "2048",
-                "description": "经典数字合并游戏",
-                "icon": "🧩",
-                "category": "puzzle",
-                "path": "games/2048",
-            }
+        # Seed the built-in games (also serves as the no-data-dir
+        # fallback). Order: 2048 (10) → gomoku (20) → go (30).
+        candidates.extend(
+            [
+                {
+                    "id": "2048",
+                    "name": "2048",
+                    "description": "经典数字合并游戏",
+                    "icon": "🧩",
+                    "category": "puzzle",
+                    "path": "games/2048",
+                    "sort_order": 10,
+                },
+                {
+                    "id": "gomoku",
+                    "name": "五子棋",
+                    "description": "经典五子棋(Renju 黑禁手),支持双人与AI对战",
+                    "icon": "⚫",
+                    "category": "board",
+                    "path": "games/gomoku",
+                    "sort_order": 20,
+                },
+                {
+                    "id": "go",
+                    "name": "围棋",
+                    "description": "19路围棋,中国数子法+7.5目贴目,支持双人与AI对战",
+                    "icon": "⚪",
+                    "category": "board",
+                    "path": "games/go",
+                    "sort_order": 30,
+                },
+            ]
         )
 
     from app.core.db import AsyncSessionLocal
@@ -71,6 +93,7 @@ async def scan_and_register_games() -> None:
                         category=entry.get("category", "other"),
                         path=entry.get("path", f"games/{gid}"),
                         version=entry.get("version", "1.0.0"),
+                        sort_order=entry.get("sort_order", 0),
                     )
                 )
                 logger.info("Registered new game: %s", gid)
@@ -80,4 +103,6 @@ async def scan_and_register_games() -> None:
                 existing.icon = entry.get("icon", existing.icon)
                 existing.category = entry.get("category", existing.category)
                 existing.path = entry.get("path", existing.path)
+                # sort_order is admin-controlled; don't override existing
+                # values just because the manifest changed. New games only.
         await session.commit()

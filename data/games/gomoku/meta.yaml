@@ -1,0 +1,8 @@
+id: gomoku
+name: 五子棋
+description: 经典五子棋(Renju 黑禁手),支持双人与AI对战
+icon: ⚫
+category: board
+path: games/gomoku
+sort_order: 20
+version: 1.0.0

@@ -29,6 +29,15 @@ class Source(Base):
     )  # success|failed|never
     last_error: Mapped[str | None] = mapped_column(Text, nullable=True)
 
+    # Failure tracking & fallback gate (added 2026-07-05 by hot-news-spotlight).
+    # consecutive_failures counts back-to-back failed fetches and resets to 0
+    # on any success. fallback_enabled lets the operator opt out of the
+    # playwright downgrade path even when consecutive_failures >= 2.
+    consecutive_failures: Mapped[int] = mapped_column(
+        Integer, default=0, nullable=False
+    )
+    fallback_enabled: Mapped[bool] = mapped_column(default=True, nullable=False)
+
     scheduler_job_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False

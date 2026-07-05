@@ -50,6 +50,14 @@ class SchedulerService:
                 self._scheduler.shutdown(wait=False)
                 logger.info("Scheduler stopped.")
             self._scheduler = None
+        # hot-news-spotlight: release the lazily-launched chromium
+        # instance so the docker container can exit cleanly. Safe no-op
+        # when playwright was never started.
+        try:
+            from app.fetchers.playwright import PlaywrightFetcher
+            await PlaywrightFetcher.close()
+        except Exception as e:  # pragma: no cover - shutdown best-effort
+            logger.warning("Playwright shutdown error: %s", e)
 
     def _remove_all_jobs(self) -> None:
         if self._scheduler:
@@ -132,6 +140,8 @@ class SchedulerService:
                 source.last_fetched_at = datetime.now(timezone.utc)
                 source.last_status = "success"
                 source.last_error = None
+                # hot-news-spotlight: success clears the failure counter
+                source.consecutive_failures = 0
                 task.status = "success"
                 task.success_count = len(items)
                 task.inserted_count = inserted
@@ -149,10 +159,65 @@ class SchedulerService:
                 logger.exception("Fetch failed for source %s", source_id)
                 source.last_status = "failed"
                 source.last_error = str(e)[:1000]
+                # hot-news-spotlight: bump the failure counter
+                source.consecutive_failures = (source.consecutive_failures or 0) + 1
                 task.status = "failed"
                 task.error_message = str(e)[:1000]
                 task.finished_at = datetime.now(timezone.utc)
                 await session.commit()
+
+                # hot-news-spotlight: failed → maybe fallback to playwright.
+                # We only trigger after consecutive_failures >= 2 so a
+                # transient blip doesn't spin up chromium. We also
+                # honor source.fallback_enabled as an operator gate.
+                if (
+                    source.consecutive_failures >= 2
+                    and source.fallback_enabled
+                    and source.type in ("html", "api")
+                ):
+                    try:
+                        logger.info(
+                            "Source %s: falling back to playwright after %d failures",
+                            source_id,
+                            source.consecutive_failures,
+                        )
+                        from app.fetchers.registry import get_fetcher
+                        pw_fetcher = get_fetcher("playwright")
+                        items = await pw_fetcher.fetch(source.config)
+                        inserted, updated = await store_articles(
+                            session, source.plugin_id, source_id, items
+                        )
+                        source.last_fetched_at = datetime.now(timezone.utc)
+                        source.last_status = "success"
+                        source.last_error = None
+                        source.consecutive_failures = 0
+                        task.status = "success_fallback"
+                        task.success_count = len(items)
+                        task.inserted_count = inserted
+                        task.updated_count = updated
+                        task.error_message = None
+                        task.finished_at = datetime.now(timezone.utc)
+                        await session.commit()
+                        logger.info(
+                            "Playwright fallback succeeded for source %s: %d items",
+                            source_id,
+                            len(items),
+                        )
+                    except Exception as fe:
+                        logger.exception(
+                            "Playwright fallback also failed for source %s", source_id
+                        )
+                        source.last_status = "failed"
+                        source.last_error = f"fallback: {fe}"[:1000]
+                        # Keep the bumped counter so a future run can
+                        # try fallback again (no third-tier fallback).
+                        task.status = "failed"
+                        task.error_message = (
+                            (task.error_message or "")
+                            + f" | fallback: {fe}"
+                        )[:1000]
+                        task.finished_at = datetime.now(timezone.utc)
+                        await session.commit()
 
     async def register_cleanup_job(self) -> None:
         """Daily cleanup of old articles."""

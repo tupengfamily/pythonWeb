@@ -1,0 +1,8 @@
+id: go
+name: 围棋
+description: 19路围棋,中国数子法+7.5目贴目,支持双人与AI对战
+icon: ⚪
+category: board
+path: games/go
+sort_order: 30
+version: 1.0.0

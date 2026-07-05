@@ -1,15 +1,17 @@
 <template>
-  <div class="game-2048">
-    <div class="header">
-      <h2>2048</h2>
-      <div class="scores">
-        <div class="score">分数 <strong>{{ score }}</strong></div>
-        <div class="score">最高 <strong>{{ best }}</strong></div>
-      </div>
-    </div>
+  <GameShell
+    title="2048"
+    icon="🧩"
+    :saved-at="lastSavedAt"
+    :saving="isSaving"
+    :show-mode-toggle="false"
+    :show-difficulty="false"
+    :show-undo="false"
+    @new-game="onNewGame"
+  >
     <p class="hint">使用方向键或滑动操作。合并相同数字,目标 2048!</p>
 
-    <div class="board" @touchstart="onTouchStart" @touchend="onTouchEnd">
+    <div class="board" @touchstart.passive="onTouchStart" @touchend="onTouchEnd">
       <div class="grid-bg">
         <div v-for="n in 16" :key="n" class="cell-bg" />
       </div>
@@ -26,54 +28,61 @@
       </transition-group>
     </div>
 
-    <div class="actions">
-      <el-button type="primary" @click="newGame">
-        <el-icon><Refresh /></el-icon>新游戏
-      </el-button>
-    </div>
+    <template #footer>
+      <div class="scores">
+        <div class="score">分数 <strong>{{ state.score }}</strong></div>
+        <div class="score">最高 <strong>{{ state.best }}</strong></div>
+      </div>
+    </template>
 
     <el-dialog v-model="gameOverVisible" title="游戏结束" width="320px" :show-close="false">
-      <p>最终分数: <strong>{{ score }}</strong></p>
-      <p v-if="score === best && score > 0" style="color: var(--primary-color)">新纪录!</p>
+      <p>最终分数: <strong>{{ state.score }}</strong></p>
+      <p v-if="state.score === state.best && state.score > 0" style="color: var(--primary-color)">新纪录!</p>
       <template #footer>
-        <el-button type="primary" @click="newGame">再来一局</el-button>
+        <el-button type="primary" @click="onNewGame">再来一局</el-button>
       </template>
     </el-dialog>
 
     <el-dialog v-model="wonVisible" title="恭喜达到 2048!" width="320px" :show-close="false">
-      <p>你的分数: <strong>{{ score }}</strong></p>
+      <p>你的分数: <strong>{{ state.score }}</strong></p>
       <template #footer>
         <el-button @click="wonVisible = false">继续</el-button>
-        <el-button type="primary" @click="newGame">新游戏</el-button>
+        <el-button type="primary" @click="onNewGame">新游戏</el-button>
       </template>
     </el-dialog>
-  </div>
+  </GameShell>
 </template>
 
 <script setup lang="ts">
-import { ref, computed, onMounted, onUnmounted } from 'vue'
-import { Refresh } from '@element-plus/icons-vue'
+import { ref, computed, onMounted, onUnmounted, watch } from 'vue'
+import GameShell from '@/components/Game/GameShell.vue'
+import { useGameSave } from '@/composables/useGameSave'
+import {
+  SIZE,
+  applyMove,
+  createInitialState,
+  newGameState,
+  type Board,
+  type Direction,
+  type State2048,
+} from './engine'
 
 interface Tile {
   id: number
   value: number
   row: number
   col: number
-  merged?: boolean
 }
 
-const SIZE = 4
-const STORAGE_KEY = 'personal-hub:game:2048:best'
+const { state: savedState, isSaving, lastSavedAt, load, save, saveNow, clear } =
+  useGameSave('2048')
 
-const board = ref<(number | null)[][]>(
-  Array.from({ length: SIZE }, () => Array(SIZE).fill(null)),
-)
-const score = ref(0)
-const best = ref(parseInt(localStorage.getItem(STORAGE_KEY) || '0'))
-const nextId = ref(1)
+// Local state (kept reactive; engine is pure).
+const state = ref<State2048>(createInitialState())
 const gameOverVisible = ref(false)
 const wonVisible = ref(false)
-const hasWon = ref(false)
+const touchedWonDialog = ref(false)
+
 let touchStartX = 0
 let touchStartY = 0
 
@@ -81,136 +90,45 @@ const tiles = computed<Tile[]>(() => {
   const list: Tile[] = []
   for (let r = 0; r < SIZE; r++) {
     for (let c = 0; c < SIZE; c++) {
-      const v = board.value[r][c]
-      if (v !== null) list.push({ id: nextId.value + r * SIZE + c, value: v, row: r, col: c })
+      const v = state.value.board[r][c]
+      if (v !== null) {
+        list.push({
+          // Unique per spawn so <transition-group> animates correctly.
+          id: state.value.nextId * 100 + r * SIZE + c,
+          value: v,
+          row: r,
+          col: c,
+        })
+      }
     }
   }
   return list
 })
 
 function tileStyle(t: Tile) {
-  return {
-    transform: `translate(${t.col * 90}px, ${t.row * 90}px)`,
-  }
+  return { transform: `translate(${t.col * 90}px, ${t.row * 90}px)` }
 }
 
-function spawnTile() {
-  const empty: [number, number][] = []
-  for (let r = 0; r < SIZE; r++) {
-    for (let c = 0; c < SIZE; c++) {
-      if (board.value[r][c] === null) empty.push([r, c])
-    }
-  }
-  if (empty.length === 0) return
-  const [r, c] = empty[Math.floor(Math.random() * empty.length)]
-  board.value[r][c] = Math.random() < 0.9 ? 2 : 4
-}
-
-function newGame() {
-  board.value = Array.from({ length: SIZE }, () => Array(SIZE).fill(null))
-  score.value = 0
-  hasWon.value = false
-  spawnTile()
-  spawnTile()
-  gameOverVisible.value = false
-  wonVisible.value = false
-}
-
-function move(direction: 'left' | 'right' | 'up' | 'down') {
-  const rotated = rotateBoard(board.value, direction)
-  const result = slideRow(rotated)
-  const newBoard = rotateBoardBack(result.board, direction)
-  if (!boardsEqual(newBoard, board.value)) {
-    board.value = newBoard
-    score.value += result.scoreGained
-    if (score.value > best.value) {
-      best.value = score.value
-      localStorage.setItem(STORAGE_KEY, String(best.value))
-    }
-    spawnTile()
-    if (result.hasWon && !hasWon.value) {
-      hasWon.value = true
+function move(direction: Direction) {
+  const result = applyMove(state.value, direction)
+  if (result.moved) {
+    state.value = result.state
+    if (result.won && !touchedWonDialog.value) {
+      touchedWonDialog.value = true
       wonVisible.value = true
     }
-    if (isGameOver(board.value)) {
+    if (result.gameOver) {
       gameOverVisible.value = true
     }
   }
 }
 
-function rotateBoard(b: (number | null)[][], dir: string): (number | null)[][] {
-  const n = SIZE
-  const nb: (number | null)[][] = Array.from({ length: n }, () => Array(n).fill(null))
-  if (dir === 'left') return b.map(row => [...row])
-  if (dir === 'right') return b.map(row => [...row].reverse())
-  if (dir === 'up') {
-    for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) nb[c][r] = b[r][c]
-    return nb
-  }
-  if (dir === 'down') {
-    for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) nb[c][n - 1 - r] = b[r][c]
-    return nb
-  }
-  return b
-}
-
-function rotateBoardBack(b: (number | null)[][], dir: string): (number | null)[][] {
-  const n = SIZE
-  const nb: (number | null)[][] = Array.from({ length: n }, () => Array(n).fill(null))
-  if (dir === 'left') return b
-  if (dir === 'right') return b.map(row => [...row].reverse())
-  if (dir === 'down') {
-    for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) nb[n - 1 - c][r] = b[r][c]
-    return nb
-  }
-  if (dir === 'up') {
-    for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) nb[c][r] = b[r][n - 1 - c]
-    return nb
-  }
-  return b
-}
-
-function slideRow(b: (number | null)[][]): { board: (number | null)[][]; scoreGained: number; hasWon: boolean } {
-  let scoreGained = 0
-  let hasWon = false
-  const nb: (number | null)[][] = b.map(row => {
-    const arr = (row.filter(v => v !== null) as number[])
-    const merged: number[] = []
-    let i = 0
-    while (i < arr.length) {
-      if (i + 1 < arr.length && arr[i] === arr[i + 1]) {
-        const v = arr[i] * 2
-        merged.push(v)
-        scoreGained += v
-        if (v === 2048) hasWon = true
-        i += 2
-      } else {
-        merged.push(arr[i])
-        i += 1
-      }
-    }
-    while (merged.length < SIZE) merged.push(null as never)
-    return merged
-  })
-  return { board: nb, scoreGained, hasWon }
-}
-
-function boardsEqual(a: (number | null)[][], b: (number | null)[][]) {
-  for (let r = 0; r < SIZE; r++) for (let c = 0; c < SIZE; c++) {
-    if (a[r][c] !== b[r][c]) return false
-  }
-  return true
-}
-
-function isGameOver(b: (number | null)[][]) {
-  for (let r = 0; r < SIZE; r++) {
-    for (let c = 0; c < SIZE; c++) {
-      if (b[r][c] === null) return false
-      if (c + 1 < SIZE && b[r][c] === b[r][c + 1]) return false
-      if (r + 1 < SIZE && b[r][c] === b[r + 1][c]) return false
-    }
-  }
-  return true
+async function onNewGame() {
+  gameOverVisible.value = false
+  wonVisible.value = false
+  touchedWonDialog.value = false
+  await clear()
+  state.value = newGameState({ best: state.value.best })
 }
 
 function onKey(e: KeyboardEvent) {
@@ -223,8 +141,8 @@ function onKey(e: KeyboardEvent) {
 }
 
 function onTouchStart(e: TouchEvent) {
-  touchStartX = e.touches[0].clientX
-  touchStartY = e.touches[0].clientY
+  touchStartX = e.changedTouches[0].clientX
+  touchStartY = e.changedTouches[0].clientY
 }
 function onTouchEnd(e: TouchEvent) {
   const dx = e.changedTouches[0].clientX - touchStartX
@@ -236,31 +154,54 @@ function onTouchEnd(e: TouchEvent) {
   }
 }
 
-onMounted(() => {
-  window.addEventListener('keydown', onKey)
-  newGame()
+/** Build a JSON-safe snapshot of the engine state for persistence. */
+function payload() {
+  return {
+    mode: null as string | null,
+    difficulty: null as string | null,
+    state: {
+      board: JSON.parse(JSON.stringify(state.value.board)) as Board,
+      score: state.value.score,
+      best: state.value.best,
+      hasWon: state.value.hasWon,
+      nextId: state.value.nextId,
+    },
+  }
+}
+
+/** Persist on every board/score change. Debounced inside useGameSave. */
+watch([state], () => save(payload()), { deep: true })
+
+/** Final flush when the user navigates away. */
+function flushOnLeave() {
+  void saveNow(payload())
+}
+window.addEventListener('beforeunload', flushOnLeave)
+onUnmounted(() => {
+  flushOnLeave()
+  window.removeEventListener('beforeunload', flushOnLeave)
+  window.removeEventListener('keydown', onKey)
 })
-onUnmounted(() => window.removeEventListener('keydown', onKey))
+
+onMounted(async () => {
+  window.addEventListener('keydown', onKey)
+  await load()
+  // Hydrate from saved state if present, otherwise start fresh.
+  const blob = (savedState.value?.state ?? {}) as Partial<State2048>
+  if (blob && Array.isArray(blob.board)) {
+    state.value = {
+      board: blob.board as Board,
+      score: blob.score ?? 0,
+      best: blob.best ?? 0,
+      hasWon: blob.hasWon ?? false,
+      nextId: blob.nextId ?? 1,
+    }
+    if (blob.hasWon) touchedWonDialog.value = true
+  }
+})
 </script>
 
 <style scoped>
-.game-2048 { max-width: 420px; margin: 0 auto; user-select: none; }
-.header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  margin-bottom: 8px;
-}
-h2 { margin: 0; }
-.scores { display: flex; gap: 12px; }
-.score {
-  background: var(--bg-secondary);
-  padding: 6px 12px;
-  border-radius: var(--radius-sm);
-  font-size: 13px;
-  color: var(--text-secondary);
-}
-.score strong { color: var(--text-primary); font-size: 16px; }
 .hint { font-size: 12px; color: var(--text-secondary); margin: 0 0 12px; }
 
 .board {
@@ -320,5 +261,13 @@ h2 { margin: 0; }
 .tile-leave-active { transition: opacity 0.1s; }
 .tile-enter-from, .tile-leave-to { opacity: 0; }
 
-.actions { margin-top: 16px; text-align: center; }
+.scores { display: flex; gap: 12px; }
+.score {
+  background: var(--bg-secondary);
+  padding: 6px 12px;
+  border-radius: var(--radius-sm);
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+.score strong { color: var(--text-primary); font-size: 16px; }
 </style>

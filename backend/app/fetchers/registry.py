@@ -8,6 +8,7 @@ from app.fetchers.api import APIFetcher
 from app.fetchers.base import Fetcher
 from app.fetchers.gaode import GaodeAroundFetcher
 from app.fetchers.html import HTMLFetcher
+from app.fetchers.playwright import instance as PlaywrightFetcherInstance
 from app.fetchers.rss import RSSFetcher
 
 logger = logging.getLogger(__name__)
@@ -20,6 +21,12 @@ class FetcherRegistry:
             "html": HTMLFetcher(),
             "api": APIFetcher(),
             "gaode-around": GaodeAroundFetcher(),
+            # playwright is registered lazily-by-default (module-level
+            # singleton). Source.type="playwright" is not user-facing;
+            # it's only set internally by SchedulerService on the
+            # fallback path — Sources created through the admin UI
+            # never expose this type.
+            "playwright": PlaywrightFetcherInstance,
         }
         self._custom: dict[str, Fetcher] = {}
 

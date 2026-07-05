@@ -64,6 +64,10 @@ export interface Source {
   last_fetched_at?: string | null
   last_status: string
   last_error?: string | null
+  // hot-news-spotlight: when consecutive_failures >= 2 AND this is
+  // true, SchedulerService falls back to playwright for that source.
+  consecutive_failures?: number
+  fallback_enabled?: boolean
 }
 
 export interface Game {
@@ -77,6 +81,25 @@ export interface Game {
   sort_order: number
   version: string
   installed_at: string
+}
+
+export interface GameSaveSummary {
+  game_slug: string
+  mode: string | null
+  difficulty: string | null
+  updated_at: string
+}
+
+export interface GameSaveUpsert {
+  state: Record<string, any>
+  mode?: string | null
+  difficulty?: string | null
+}
+
+export interface GameSaveRead extends GameSaveUpsert {
+  game_slug: string
+  created_at: string
+  updated_at: string
 }
 
 export interface Theme {
@@ -204,6 +227,16 @@ export const api = {
     http.get<{ title: string | null; icon: string | null }>('/sites/fetch-meta', { params: { url } }),
   listFavoriteSites: () => http.get<Site[]>('/sites/favorites'),
   toggleFavoriteSite: (id: number) => http.post<Site>(`/sites/${id}/favorite`),
+  /**
+   * Server-side favicon fetch — used when the user favorites a site
+   * that has no icon yet, or when a previously-cached icon URL broke.
+   * Returns the new icon as a data URL (base64) so it persists even
+   * if the upstream site goes away or changes its icon path.
+   */
+  refreshSiteIcon: (id: number) =>
+    http.post<{ id: number; icon: string; bytes: number; content_type: string }>(
+      `/sites/${id}/refresh-icon`,
+    ),
   getSiteEmbedHtml: (id: number) =>
     http.get<string>(`/sites/${id}/embed-html`, { responseType: 'text' }),
 
@@ -212,6 +245,15 @@ export const api = {
     http.get<Game[]>('/games', { params: { category } }),
   patchGame: (id: string, body: { enabled?: boolean; sort_order?: number }) =>
     http.patch<Game>(`/games/${id}`, body),
+
+  // game saves (per-user mid-game state)
+  listGameSaves: () => http.get<GameSaveSummary[]>('/games/saves'),
+  getGameSave: (slug: string) =>
+    http.get<GameSaveRead>(`/games/saves/${encodeURIComponent(slug)}`),
+  putGameSave: (slug: string, body: GameSaveUpsert) =>
+    http.put<GameSaveRead>(`/games/saves/${encodeURIComponent(slug)}`, body),
+  deleteGameSave: (slug: string) =>
+    http.delete(`/games/saves/${encodeURIComponent(slug)}`),
 
   // settings
   getSettings: () => http.get('/settings'),

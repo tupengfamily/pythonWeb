@@ -70,11 +70,12 @@ const sandboxValue = 'allow-scripts allow-forms allow-popups allow-popups-to-esc
 const iframeSrc = computed(() => {
   const id = route.params.id
   if (!id) return ''
-  // The backend returns the proxy HTML directly; we encode it as a
-  // data: URL so the iframe doesn't need a separate round trip.
-  // We keep an empty src on error so Vue doesn't try to load about:blank
-  // twice.
-  return `${window.location.origin}/api/v1/sites/${id}/embed-html?_=${nonce.value}`
+  // The JWT is passed via query string because the iframe is loaded
+  // directly by the browser (no axios = no Authorization header).
+  // The embed endpoint accepts the token from `?token=...` as a
+  // fallback for this reason — see backend/app/api/v1/sites.py.
+  const token = localStorage.getItem('personal-hub:token') ?? ''
+  return `${window.location.origin}/api/v1/sites/${id}/embed-html?_=${nonce.value}&token=${encodeURIComponent(token)}`
 })
 
 async function load() {

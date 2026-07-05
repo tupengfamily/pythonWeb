@@ -4,7 +4,11 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, Field, field_validator
 
-LayoutType = Literal["card-grid", "list", "cover-list", "nav-wall", "map-list"]
+LayoutType = Literal[
+    "card-grid", "list", "cover-list", "nav-wall", "map-list",
+    # hot-news-spotlight: hero + top-3 + grid layout used by hot-news.
+    "spotlight-wall",
+]
 
 
 class ColumnSpec(BaseModel):

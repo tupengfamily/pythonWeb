@@ -7,6 +7,13 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 
 WORKDIR /app
 
+# hot-news-spotlight: route apt through the Tsinghua mirror so the
+# build container (which can't always reach deb.debian.org directly)
+# can install the playwright system dependencies. The python:3.11-slim
+# base image is built on trixie, so we point at the matching suite.
+RUN sed -i 's|deb.debian.org|mirrors.tuna.tsinghua.edu.cn|g; s|security.debian.org|mirrors.tuna.tsinghua.edu.cn|g' \
+        /etc/apt/sources.list.d/debian.sources 2>/dev/null || true
+
 RUN apt-get update && apt-get install -y --no-install-recommends \
         build-essential \
         gcc \
@@ -17,6 +24,14 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 
 COPY pyproject.toml ./
 RUN pip install --upgrade pip && pip install .
+
+# hot-news-spotlight: install the chromium runtime used by the lazy
+# playwright fallback fetcher. `--with-deps` pulls the system libs
+# (libnss3, libatk, fonts) chromium needs; without them the browser
+# silently fails to launch when fallback fires. The apt source switch
+# above keeps `playwright install --with-deps` reachable from the
+# build sandbox.
+RUN playwright install chromium --with-deps
 
 COPY . .
 

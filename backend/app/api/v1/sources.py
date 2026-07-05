@@ -27,6 +27,10 @@ class SourceResponse(BaseModel):
     last_fetched_at: datetime | None
     last_status: str
     last_error: str | None
+    # hot-news-spotlight: expose the fallback gate + the failure counter
+    # so the Sources page can show status without a separate API call.
+    consecutive_failures: int = 0
+    fallback_enabled: bool = True
 
 
 class SourceCreate(BaseModel):
@@ -37,6 +41,9 @@ class SourceCreate(BaseModel):
     config: dict[str, Any] = Field(default_factory=dict)
     enabled: bool = False
     refresh_interval_seconds: int = Field(default=0, ge=0, le=86400)
+    # hot-news-spotlight: operator can opt out of the playwright downgrade
+    # path even when consecutive_failures crosses 2.
+    fallback_enabled: bool = True
 
 
 class SourceUpdate(BaseModel):
@@ -45,6 +52,7 @@ class SourceUpdate(BaseModel):
     config: dict[str, Any] | None = None
     enabled: bool | None = None
     refresh_interval_seconds: int | None = None
+    fallback_enabled: bool | None = None
 
 
 def _to_resp(s: Source) -> SourceResponse:
@@ -60,6 +68,8 @@ def _to_resp(s: Source) -> SourceResponse:
         last_fetched_at=s.last_fetched_at,
         last_status=s.last_status,
         last_error=s.last_error,
+        consecutive_failures=s.consecutive_failures or 0,
+        fallback_enabled=bool(s.fallback_enabled),
     )
 
 

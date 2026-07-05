@@ -23,7 +23,30 @@ async def get_current_user(
             detail="Missing or malformed Authorization header",
             headers={"WWW-Authenticate": "Bearer"},
         )
-    token = auth[7:]
+    return await _resolve_user_from_token(request, auth[7:], db)
+
+
+async def _resolve_user_from_token(
+    request: Request,
+    token: str | None,
+    db: AsyncSession,
+) -> User:
+    """Validate a raw JWT and return the matching User.
+
+    Used by:
+      - `get_current_user` (passes the Bearer header value)
+      - The embed-html endpoint, where the JWT arrives as `?token=...`
+        because the request comes from a browser <iframe src="...">
+        and cannot attach an Authorization header.
+
+    Raises 401 with the same error shape as get_current_user.
+    """
+    if not token:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Missing token",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
     try:
         payload = decode_token(token)
     except ValueError as e:
